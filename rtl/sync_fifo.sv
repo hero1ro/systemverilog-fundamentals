@@ -20,7 +20,7 @@ module sync_fifo #(
         (DEPTH > 1) ? $clog2(DEPTH) : 1;
 
     localparam int COUNT_W =
-        $clog2(DEPTH + 1);
+        (DEPTH > 1) ? $clog2(DEPTH + 1) : 1;
 
     logic [WIDTH-1:0] memory [0:DEPTH-1];
 
@@ -28,15 +28,18 @@ module sync_fifo #(
     logic [PTR_W-1:0] rd_ptr;
     logic [COUNT_W-1:0] count;
 
-    logic do_write, do_read;
+    logic do_read;
+    logic do_write;
 
-    // Status flags
+    // FIFO status
     assign full  = (count == DEPTH);
     assign empty = (count == 0);
 
-    // Only accept legal operations
-    assign do_write = wr_en && !full;
-    assign do_read  = rd_en && !empty;
+    // Read only when data exists
+    assign do_read = rd_en && !empty;
+
+    // Write if space exists OR a read frees space
+    assign do_write = wr_en && (!full || do_read);
 
     always_ff @(posedge clk) begin
         if (reset) begin
@@ -47,7 +50,6 @@ module sync_fifo #(
         end
         else begin
 
-            // Write data into FIFO
             if (do_write) begin
                 memory[wr_ptr] <= data_in;
 
@@ -57,7 +59,6 @@ module sync_fifo #(
                     wr_ptr <= wr_ptr + 1'b1;
             end
 
-            // Read data from FIFO
             if (do_read) begin
                 data_out <= memory[rd_ptr];
 
@@ -67,7 +68,6 @@ module sync_fifo #(
                     rd_ptr <= rd_ptr + 1'b1;
             end
 
-            // Update occupancy
             case ({do_write, do_read})
                 2'b10: count <= count + 1'b1;
                 2'b01: count <= count - 1'b1;
